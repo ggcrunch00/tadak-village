@@ -981,7 +981,7 @@ function enPairs(txt,max,n){ return String(txt||'').replace(/[<>]/g,'').split(/\
 function packParse(o){ const clean=t=>String(t||'').replace(/[<>]/g,'').trim(); const words=[...new Set(clean(o.words).split(/[\s,]+/).filter(w=>w&&[...w].length<=12))].slice(0,300);
  const sents=clean(o.sents).split(/\n+/).map(x=>x.trim()).filter(x=>x&&[...x].length<=60).slice(0,200);
  const lines=clean(o.lines).split(/\n+/).map(x=>x.trim()).filter(x=>x&&[...x].length<=40).slice(0,40);
- const eng=clean(o.eng).split(/\n+/).map(x=>x.split(/\s*[=:]\s*/)).filter(x=>/^[a-zA-Z' -]{2,20}$/.test((x[0]||'').trim())).map(x=>[x[0].trim().toLowerCase(),(x[1]||'').trim()]).slice(0,200);
+ const eng=clean(o.eng).split(/\n+/).map(x=>x.split(/\s*[=:]\s*/)).filter(x=>/^[a-zA-Z' -]{2,30}$/.test((x[0]||'').trim())).map(x=>[x[0].trim().toLowerCase(),(x[1]||'').trim()]).slice(0,200);
  return {v:1,title:clean(o.title).slice(0,30)||'선생님 글감',words,sents,lines,eng,engSents:enPairs(o.engSents,60,200),engLines:enPairs(o.engLines,45,40),at:Date.now()}; }
 function packSave(d){ try{ if(d) localStorage.setItem(PACK_KEY,JSON.stringify(d)); else localStorage.removeItem(PACK_KEY); }catch(e){} packApply(); }
 function packApply(){ for(let i=POEMS.length-1;i>=0;i--) if(POEMS[i].topic==='teacher') POEMS.splice(i,1); const d=packGet(); for(let i=POEMS.length-1;i>=0;i--) if(POEMS[i].topic==='teacheren') POEMS.splice(i,1); if(d&&d.lines.length) POEMS.push({title:d.title,author:'선생님',topic:'teacher',lines:d.lines}); if(d&&d.engLines.length) POEMS.push({title:d.title,author:'선생님 · 영어',topic:'teacheren',lines:d.engLines.map(x=>x[0]),ko:d.engLines.map(x=>x[1])}); for(const k in _pool) delete _pool[k]; }
@@ -1767,11 +1767,14 @@ function renderDockTop(){
  dock.classList.remove('raid');
  if (['story','restore','stone','duel'].includes(T.special)){ $('dtop').innerHTML=`<div class="raidtag" style="color:var(--ink)">${T.special==='duel'?PH.sword:PH.pen}${T.special==='duel'?'필경 결투':T.special==='restore'?'복원하기':T.special==='stone'?'비석 깨우기':'이야기'}</div><div class="preview">${T.special==='story'?'':`<button class="btn sm" id="askCancel">${T.special==='duel'?'물러나기':'취소'}</button>`}</div>`; const ac=$('askCancel'); if(ac) ac.onclick=()=>{ cancelAsk(); refocus(); }; return; }
  if (T.special==='dungeon'||T.special==='riddle'){ $('dtop').innerHTML=`<div class="raidtag" style="color:var(--ink)">${PH.compass}원정 · 잊힌 말의 동굴</div><div class="preview">${T.special==='riddle'?'수수께끼':'시간 안에 정확하게'}</div>`; return; }
- $('dtop').innerHTML=`<div class="seg" role="tablist">${MODE_KEYS.map(m=>`<button data-mode="${m}" class="${T.mode===m?'on':''}" role="tab" aria-selected="${T.mode===m}">${MODES[m].res.map(r=>ICON[r]).join('')}<span>${modeName(m)}</span></button>`).join('')}</div><div class="preview">${T.weak&&T.mode==='word'?`<button class="btn sm" id="weakOff">약한 키 연습 중 ${PH.x}</button>`:''}<span id="preview" class="preview"></span></div>`;
+ $('dtop').innerHTML=`<div class="seg" role="tablist">${modesOK().map(m=>`<button data-mode="${m}" class="${T.mode===m?'on':''}" role="tab" aria-selected="${T.mode===m}">${MODES[m].res.map(r=>ICON[r]).join('')}<span>${modeName(m)}</span></button>`).join('')}</div><div class="preview">${T.weak&&T.mode==='word'?`<button class="btn sm" id="weakOff">약한 키 연습 중 ${PH.x}</button>`:''}<span id="preview" class="preview"></span></div>`;
  const wo=$('weakOff'); if(wo) wo.onclick=()=>{ T.weak=null; T.queue=[]; renderDockTop(); loadTarget(); refocus(); };
  $('dtop').querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{ setMode(b.dataset.mode); refocus(); });
 }
-function setMode(m, silent){
+// 선생님이 수업 설정에서 고른 칸만 쓰게(예: 영단어만). 정하지 않았으면 모든 칸
+function modesOK(){ const c=classSet('modes'); const L=c?String(c).split(',').filter(m=>MODE_KEYS.includes(m)):[]; return L.length?L:MODE_KEYS; }
+function nextMode(d){ const L=modesOK(); const i=L.indexOf(T.mode); return L[((i<0?0:i)+d+L.length)%L.length]; }
+function setMode(m, silent){ if(!modesOK().includes(m)) m=modesOK()[0];
  T.mode=m; T.special=null; T.queue=[]; resetInput(); renderDockTop();
  $('hint').innerHTML=`<kbd>Tab</kbd> 모드 바꾸기 <kbd>Space</kbd> 입력`;
  if(!silent) AU.tone(660,'triangle',0.06,0.08);
@@ -1833,7 +1836,7 @@ typer.addEventListener('keydown',e=>{
  if((e.ctrlKey||e.metaKey)&&(e.key==='z'||e.key==='Z')&&lastBuild&&!typer.value){ e.preventDefault(); undoBuild(); return; }
  if(dun&&dun.phase==='choose'&&(e.key==='1'||e.key==='2')){ e.preventDefault(); dunChoose(e.key); return; }
  if((placing||moving)&&e.code==='KeyR'&&!typer.value&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); flipPlacing(); return; }
- if(e.key==='Tab'){ e.preventDefault(); if(!T.special){ const i=MODE_KEYS.indexOf(T.mode); setMode(MODE_KEYS[(i+(e.shiftKey?3:1))%4]); } return; }
+ if(e.key==='Tab'){ e.preventDefault(); if(!T.special) setMode(nextMode(e.shiftKey?-1:1)); return; }
  if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); /* 문서 쪽 Esc 처리가 방금 연 설정 창을 바로 닫지 않게 */ onEscape(); return; }
  if(e.key==='Enter'){ e.preventDefault(); if(e.isComposing||T.composing) T.pending=true; else submit(); return; }
  if(e.key==='Backspace') AU.tick(true); else if(e.key.length===1||e.key==='Process'||e.keyCode===229) AU.tick(false);
@@ -1845,7 +1848,8 @@ function onInput(){
  const wordish = T.special==='raid' || T.special==='riddle' || (!T.special && (T.mode==='word'||T.mode==='eng'));
  if (wordish && !T.composing){
   if (v===' '){ typer.value=''; v=''; }
-  else if (/\s$/.test(v)){ typer.value=v.replace(/\s+$/,''); submit(true); return; }
+  else if (/\s$/.test(v)){ const core=v.replace(/\s+$/,''), tg=[...(T.special==='raid'?(fgTarget()||''):T.target)];
+   if(!(/[^ ] $/.test(v)&&tg[[...core].length]===' '&&[...core].length<tg.length-1)){ typer.value=core; submit(true); return; } }
  }
  if (!wordish && !T.composing && / $/.test(v) && [...v.replace(/ +$/,'')].length>=[...T.target].length){ typer.value=v.replace(/ +$/,''); submit(); return; }
  if (!T.startAt && v.length) T.startAt=performance.now();
@@ -3250,7 +3254,7 @@ document.addEventListener('keydown',e=>{ if(!started){ if(e.key==='Enter'&&!$('t
  if(!$('modal2').hidden) return;
  if(story&&document.activeElement!==typer&&(e.key==='Enter'||e.key===' ')){ e.preventDefault(); advanceStory(); return; }
  if(!$('settings').hidden){ if(e.key==='Escape') closeSettings(); return; }
- if(document.activeElement!==typer&&!e.metaKey&&!e.ctrlKey){ if(e.key==='Escape'){ onEscape(); return; } if(e.key==='Tab'){ e.preventDefault(); if(!T.special){ const i=MODE_KEYS.indexOf(T.mode); setMode(MODE_KEYS[(i+1)%4]); } } typer.focus(); } });
+ if(document.activeElement!==typer&&!e.metaKey&&!e.ctrlKey){ if(e.key==='Escape'){ onEscape(); return; } if(e.key==='Tab'){ e.preventDefault(); if(!T.special) setMode(nextMode(1)); } typer.focus(); } });
 function refocus(){ if(started&&$('settings').hidden&&!tour) setTimeout(()=>typer.focus({preventScroll:true}),0); }
 $('tx').addEventListener('pointerdown',()=>refocus());
 
@@ -3329,7 +3333,7 @@ async function start(data){
  window.claude?.hot?.snapshot?.(()=>({s:S,slot:SLOT&&SLOT.id}));
  if(data&&data.s&&SLOT) startGame(); else showTitle();
  requestAnimationFrame(frame);
- window.__tadak={get S(){return S;}, get POEMS(){return POEMS;}, startRaid:()=>startRaid(), get raid(){return raid;}, get dun(){return dun;}, startExpedition, setClock:(c)=>{S.clock=c;}, get P(){return P;}, canPlace:(t,x,y)=>canPlace(t,x,y), openCampaign, get story(){return story;}, advanceStory, startDuel, get duel(){return duel;}, checkObjectives, research, upgradeCastle, buyRegion, get REGIONS(){return REGIONS;}, regionState:(i)=>regionState(i), regionCost:(R)=>regionCost(R), get N(){return N;}, get LAND(){return LAND;}, spawnMerchant:()=>spawnMerchant(), get merchant(){return merchant;}, objAt:(x,y)=>objAt(x,y), screenOf:(x,y)=>{ const [a,b]=W(x,y); return [cam.ox+a*cam.s, cam.oy+b*cam.s]; }, afterProgress, get T(){return T;}, setMode, buildSpans, renderTyped, fgNext, renderFinger, loadTarget};
+ window.__tadak={get S(){return S;}, get POEMS(){return POEMS;}, startRaid:()=>startRaid(), get raid(){return raid;}, get dun(){return dun;}, startExpedition, setClock:(c)=>{S.clock=c;}, get P(){return P;}, canPlace:(t,x,y)=>canPlace(t,x,y), openCampaign, get story(){return story;}, advanceStory, startDuel, get duel(){return duel;}, checkObjectives, research, upgradeCastle, buyRegion, get REGIONS(){return REGIONS;}, regionState:(i)=>regionState(i), regionCost:(R)=>regionCost(R), get N(){return N;}, get LAND(){return LAND;}, spawnMerchant:()=>spawnMerchant(), get merchant(){return merchant;}, objAt:(x,y)=>objAt(x,y), screenOf:(x,y)=>{ const [a,b]=W(x,y); return [cam.ox+a*cam.s, cam.oy+b*cam.s]; }, afterProgress, get T(){return T;}, setMode, buildSpans, renderTyped, fgNext, renderFinger, loadTarget, testClassSet:(st)=>{ CLOUD_PACK={...(CLOUD_PACK||{}),settings:st}; if(SLOT) SLOT.cloud=true; T.queue=[]; renderDockTop(); setMode(T.mode,true); }};
 }
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
 })();
